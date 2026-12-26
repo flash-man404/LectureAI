@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="ru" data-theme="cinema">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Лекция ИИ · Студент</title>
+    <link rel="icon" href="/mark.svg" />
+    <link rel="stylesheet" href="/reader.css" />
+    <script defer src="/vendor/nacl.js"></script>
+    <script defer src="/reader.js"></script>
+  </head>
+  <body>
+    <header>
+      <img width="30" height="30" alt="" src="/mark.svg" /><strong>Лекция ИИ</strong
+      ><span role="status" id="status">Подключение…</span>
+    </header>
+    <nav aria-label="Режим чтения">
+      <button id="speech" aria-pressed="true">Субтитры</button
+      ><button id="summary" aria-pressed="false">Конспект</button>
+    </nav>
+    <div id="warn" role="status" hidden></div>
+    <main id="stream" tabindex="0" aria-label="Субтитры"><div id="lines"></div></main>
+    <main id="notes" tabindex="0" hidden>
+      <div id="info"></div>
+      <h1 id="topic"></h1>
+      <h2>Сейчас</h2>
+      <p id="current"></p>
+      <h2>Уже разобрали</h2>
+      <ul id="past"></ul>
+      <small>ИИ может ошибаться</small>
+    </main>
+    <button id="follow" hidden>↓ К эфиру</button>
+    <footer>
+      <button id="less" aria-label="Уменьшить шрифт">А−</button><output id="size"></output
+      ><button id="more" aria-label="Увеличить шрифт">А+</button><button id="settings">Настроить</button>
+    </footer>
+    <dialog id="prefs">
+      <h2>Чтение</h2>
+      <label
+        >Тема<select id="theme">
+          <option value="cinema">Кино</option>
+          <option value="air">Эфир</option>
+          <option value="paper">Бумага</option>
+        </select></label
+      >
+      <label>Межстрочный интервал<input type="range" min="115" max="185" step="5" id="leading" /></label>
+      <label>Расстояние между буквами<input type="range" min="0" max="14" id="tracking" /></label>
+      <label class="choice"><input id="bold" type="checkbox" /> Полужирный текст</label>
+      <label class="choice"><input id="eco" type="checkbox" /> Экономия заряда</label>
+      <p>Обновления приходят реже. В свёрнутой вкладке приём приостанавливается в любом режиме.</p>
+      <button id="done">Готово</button>
+    </dialog>
+  </body>
+</html>

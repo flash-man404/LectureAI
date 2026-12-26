@@ -1,0 +1,30 @@
+﻿Лекция ИИ 1.1.0 • переносимая версия для Windows x64
+
+Python 3.12.10, официальная встраиваемая сборка PSF.
+https://www.python.org/ftp/python/3.12.10/python-3.12.10-embed-amd64.zip
+Лицензия в python/LICENSE.txt. Пути настроены в python/python312._pth.
+Пакеты из requirements.txt поставлены в python/packages. Лицензии в каталогах пакетов.
+
+Vosk 0.3.45 и неизменённая модель vosk-model-small-ru-0.22, Apache 2.0.
+https://alphacephei.com/vosk/models
+Модель занимает 91 289 240 байт. Текст лицензии в models/Apache-2.0.txt.
+
+Ollama 0.40.26, MIT. Включены файлы из официального Windows ZIP
+для процессора x64, без необязательных графических модулей.
+https://github.com/ollama/ollama/releases/tag/v0.40.26
+Лицензия в ollama/LICENSE и уведомления в ollama/lib/ollama.
+
+Qwen2.5 1.5B Instruct Q4_K_M, Apache 2.0. Манифест 65ec06548149.
+https://ollama.com/library/qwen2.5:1.5b
+В полной версии включена в models/qwen, в компактной загружается по выбору пользователя.
+Размер 986 061 892 байта вместе с шаблоном. Лицензия в models/Apache-2.0.txt.
+
+Шрифты Onest и Lora, SIL OFL 1.1. Уведомления в app/static/fonts.
+QR Code Generator 1.4.4 (MIT) и TweetNaCl.js 1.0.3 (public domain).
+Исходные проекты https://github.com/kazuhikoarase/qrcode-generator и
+https://github.com/dchest/tweetnacl-js. Тексты лицензий в app/static/vendor.
+
+Модели по выбору пользователя, загружаются отдельно.
+Vosk ru 0.42, Apache 2.0, архив 1 937 602 113 байт. Источник https://alphacephei.com/vosk/models
+Qwen2.5 0.5B (~398 МБ) и 7B (~4,7 ГБ), Apache 2.0. https://ollama.com/library/qwen2.5
+Доступ к API OpenAI не входит в поставку.
