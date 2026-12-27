@@ -23,6 +23,8 @@ from .notes import (
     CLOUD,
     MODELS,
 )
+from . import asr_models
+from .refiner import Refiner
 from .speech import FRAME, MODEL, LARGE_MODEL
 from .room import router as room_routes, shutdown_room
 
@@ -182,8 +184,10 @@ async def release(model: str = LLM):
 @app.get("/api/status")
 async def status():
     return {
-        "version": "1.1.0",
+        "version": "1.2.0",
         "speech": (MODEL / "am/final.mdl").is_file(),
+        "stream": asr_models.installed("stream"),
+        "qwen": asr_models.installed("qwen"),
         "large": (LARGE_MODEL / "am/final.mdl").is_file(),
     }
 
@@ -202,7 +206,9 @@ async def models():
 
 
 @app.post("/api/install-speech")
-async def install_speech(request: Request):
+async def install_speech(request: Request, model: str = "large"):
+    if model not in ("large", "stream", "qwen"):
+        return Response(status_code=400)
     if request.headers.get("x-download") != "confirm":
         return Response(status_code=403)
     if ai_lock.locked() or speech_lock.locked():
@@ -211,7 +217,8 @@ async def install_speech(request: Request):
 
     async def stream():
         async with ai_lock:
-            async for line in download():
+            steps = download() if model == "large" else asr_models.download(model)
+            async for line in steps:
                 yield line
 
     return StreamingResponse(stream(), media_type="text/plain")
@@ -270,6 +277,7 @@ class AudioPipe:
         self.pending = deque()
         self.process = None
         self.received = 0
+        self.reviewer = None
 
     async def start(self, terms):
         env = dict(
@@ -292,7 +300,12 @@ class AudioPipe:
         try:
             # The worker uses print(), which writes CRLF on Windows and LF on Linux.
             line = await asyncio.wait_for(
-                self.process.stdout.readline(), 90 if terms.get("large") else 25
+                self.process.stdout.readline(),
+                90
+                if terms.get("large")
+                else 60
+                if terms.get("speech") in ("stream", "qwen")
+                else 25,
             )
         except TimeoutError:
             raise Fault("startup_timeout")
@@ -301,6 +314,10 @@ class AudioPipe:
             if status in (b"library", b"model_load"):
                 raise Fault(status.decode("ascii"))
             raise Fault("startup")
+        if terms.get("speech") == "qwen":
+            self.reviewer = Refiner(terms["terms"])
+            if asr_models.installed("qwen"):
+                await self.reviewer.start(env)
         await self.socket.send_json({"type": "ready", "sid": self.sid})
         self.last_frame = time.monotonic()
 
@@ -320,7 +337,9 @@ class AudioPipe:
             if len(self.pending) >= 24:
                 raise Fault("overload")
             self.received, self.last_frame = seq, time.monotonic()
-            self.pending.append((seq, ms, self.last_frame))
+            self.pending.append(
+                (seq, ms, self.last_frame, raw[8:] if self.reviewer else None)
+            )
             self.process.stdin.write(raw[8:])
             await self.process.stdin.drain()
 
@@ -329,21 +348,29 @@ class AudioPipe:
             line = await self.process.stdout.readline()
             if not line:
                 raise Fault("worker")
-            seq, ms, _ = self.pending.popleft()
+            seq, ms, _, pcm = self.pending.popleft()
             fragments = []
-            for value, final, uncertain in json.loads(line):
-                fragments.append(
-                    dict(
-                        id=self.number,
-                        ms=ms,
-                        text=value,
-                        final=final,
-                        sid=self.sid,
-                        uncertain=uncertain,
-                    )
+            review = self.reviewer
+            if review:
+                review.frames.append(pcm)
+                fragments.extend(review.poll())
+            for value, final, uncertain, *extra in json.loads(line):
+                item = dict(
+                    id=self.number,
+                    ms=ms,
+                    text=value,
+                    final=final,
+                    sid=self.sid,
+                    uncertain=uncertain,
                 )
                 if final:
                     self.number += 1
+                    if review:
+                        fragments.extend(review.poll(force=True))
+                        # Avoid scheduling two expensive passes on the same CPU.
+                        if extra and len(self.pending) < 4 and not ai_lock.locked():
+                            item = review.submit(item, extra[0])
+                fragments.append(item)
             await self.socket.send_json(
                 dict(
                     type="ack",
@@ -351,6 +378,7 @@ class AudioPipe:
                     seq=seq,
                     queue=len(self.pending),
                     fragments=fragments,
+                    refiner=review.state() if review else None,
                 )
             )
 
@@ -383,6 +411,8 @@ class AudioPipe:
                 with contextlib.suppress(ProcessLookupError):
                     self.process.kill()
             await self.process.wait()
+        if self.reviewer:
+            await self.reviewer.close()
         self.pending.clear()
 
 
@@ -410,17 +440,21 @@ async def audio(socket: WebSocket):
                 or number < 1
             ):
                 raise Fault("protocol")
-            if msg.get("speech", "small") not in ("small", "large"):
+            speech = msg.get("speech", "small")
+            if speech not in ("small", "large", "stream", "qwen"):
                 raise Fault("protocol")
-            large = msg.get("speech") == "large"
-            if not ((LARGE_MODEL if large else MODEL) / "am/final.mdl").is_file():
+            large = speech == "large"
+            if speech in ("stream", "qwen"):
+                if not asr_models.installed("stream"):
+                    raise Fault("stream_model")
+            elif not ((LARGE_MODEL if large else MODEL) / "am/final.mdl").is_file():
                 raise Fault("model")
             if speech_lock.locked():
                 raise Fault("busy")
             async with speech_lock:
                 pipe = AudioPipe(socket, msg["sid"], number)
                 try:
-                    await pipe.start({"terms": terms, "large": large})
+                    await pipe.start({"terms": terms, "large": large, "speech": speech})
                     await pipe.run()
                 finally:
                     await pipe.close()

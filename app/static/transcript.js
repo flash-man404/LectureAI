@@ -75,6 +75,8 @@ export class Transcript {
     return p;
   }
   gap(label) {
+    if (this.checking) this.checking.node.className = "";
+    this.checking = null;
     this.partial?.remove();
     this.partial = null;
     this.hint.remove();
@@ -82,9 +84,10 @@ export class Transcript {
     if (this.auto) this.bottom();
   }
   put(f) {
-    if (f.sid !== this.sid || f.id !== this.next) return false;
+    const reviewed = f.final && this.checking?.id === f.id;
+    if (f.sid !== this.sid || (!reviewed && f.id !== this.next)) return false;
     this.hint.remove();
-    const p = (this.partial ??= this.add("partial"));
+    const p = reviewed ? this.checking.node : (this.partial ??= this.add("partial"));
     if (!p.dataset.time) p.dataset.time = stamp(f.ms);
     if (p.textContent !== f.text) {
       const span = document.createElement("span");
@@ -116,16 +119,21 @@ export class Transcript {
         node.replaceWith(...pieces);
       }
     }
-    if (f.final) {
+    if (f.final || f.review) {
       if (!f.text) p.remove();
-      p.className = "";
-      this.partial = null;
-      this.next++;
+      p.className = f.review ? "reviewing" : "";
+      if (f.review) this.checking = { node: p, id: f.id };
+      if (reviewed) this.checking = null;
+      else {
+        this.partial = null;
+        this.next++;
+      }
     }
     if (this.auto) this.bottom();
     return true;
   }
   clear() {
+    this.checking = null;
     this.lines.replaceChildren();
     this.scroll.style.clipPath = "";
     this.scroll.onscroll = this.follow.onclick = null;

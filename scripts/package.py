@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 def build(win=None, archive=None):
     target = ROOT / (
-        "LectureAI-1.1.0-Windows-dev.zip" if win else "LectureAI-1.1.0-source.zip"
+        "LectureAI-1.2.0-Windows-dev.zip" if win else "LectureAI-1.2.0-source.zip"
     )
     dirs = ["app", "scripts", "tests"]
     sources = [

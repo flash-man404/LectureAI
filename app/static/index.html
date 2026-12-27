@@ -5,11 +5,11 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Лекция ИИ</title>
     <link rel="icon" href="/mark.svg" />
-    <link rel="stylesheet" href="/style.css?v=1.1.0" />
-    <link rel="stylesheet" href="/studio.css?v=1.1.0" />
+    <link rel="stylesheet" href="/style.css?v=1.2.0" />
+    <link rel="stylesheet" href="/studio.css?v=1.2.0" />
     <script defer src="/vendor/nacl.js"></script>
     <script defer src="/vendor/qrcode.js"></script>
-    <script type="module" src="/main.js?v=1.1.0"></script>
+    <script type="module" src="/main.js?v=1.2.0"></script>
   </head>
   <body>
     <svg class="sprite" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -178,6 +178,12 @@
           ></div>
           <div id="sample" hidden role="status"></div>
           <div class="routes">
+            <button class="route" id="speechSetup">
+              <i class="glyph"
+                ><svg><use href="#wave" /></svg></i
+              ><span>Распознавание речи<small id="speechLabel">Vosk · Русский</small></span
+              ><svg><use href="#chevron" /></svg>
+            </button>
             <button class="route" id="soundSetup">
               <i class="glyph"
                 ><svg><use href="#speaker" /></svg></i
@@ -234,7 +240,7 @@
           <h2>
             <i class="glyph"
               ><svg aria-hidden="true"><use href="#wave" /></svg></i
-            >Речь преподавателя<span id="signal"></span>
+            >Речь преподавателя<span id="refineStatus" hidden></span><span id="signal"></span>
           </h2>
           <div id="scroll" tabindex="0" aria-label="История субтитров"><div id="lines"></div></div>
           <button id="follow" class="primary" hidden>↓ К эфиру</button>
@@ -416,7 +422,9 @@
         <dt>Только субтитры</dt>
         <dd>C</dd>
         <dt>Пунктир под словом</dt>
-        <dd>Низкая уверенность Vosk</dd>
+        <dd>Vosk 0.22 или 0.42 сомневается</dd>
+        <dt>Полоска справа от фразы</dt>
+        <dd>Qwen проверяет текст</dd>
         <dt>Размер текста</dt>
         <dd>− / +</dd>
         <dt>К эфиру</dt>
@@ -445,7 +453,9 @@
       </div>
       <div class="prefs-body">
         <div id="audioTabs">
-          <button id="sInput" aria-pressed="false">
+          <button id="sSpeech" aria-pressed="false">
+            <svg><use href="#wave" /></svg>Речь</button
+          ><button id="sInput" aria-pressed="false">
             <svg><use href="#mic" /></svg>Микрофон</button
           ><button id="sOutput" aria-pressed="true">
             <svg><use href="#speaker" /></svg>Колонки
@@ -462,19 +472,22 @@
             ><input type="range" min="25" max="200" value="100" step="5" id="inGain" />
           </div>
           <label class="pref-check">Подавление шума<input id="clean" type="checkbox" checked /></label>
-          <label for="speechModel">Распознавание речи</label>
-          <select id="speechModel">
-            <option value="small">Vosk · Русский, малая модель</option>
-            <option value="large" disabled>Vosk · Русский 0.42, не установлена</option>
+          <small>При смене микрофона будет короткая пауза. Колонки нужно будет включить заново.</small>
+        </div>
+        <div id="speechPanel" hidden>
+          <label for="speechModel">Модель распознавания речи</label>
+          <select id="speechModel" aria-describedby="speechHint">
+            <option value="stream">Vosk 0.56 · Потоковая</option>
+            <option value="qwen">Vosk 0.56 + Qwen3-ASR 0.6B</option>
+            <option value="small">Vosk 0.22 · Лёгкая</option>
+            <option value="large">Vosk 0.42 · Большая</option>
           </select>
-          <button id="speechDownload">Скачать Vosk 0.42 · 1,94 ГБ</button>
-          <small id="downloadInfo"
-            >Для большой модели освободите 7,5 ГБ диска. Она требовательнее к памяти и может работать
-            медленнее.</small
-          >
-          <small id="speechHint"
-            >При смене микрофона или модели будет короткая пауза. Колонки нужно будет включить заново.</small
-          >
+          <div class="tip" id="speechHint"></div>
+          <small id="speechAvailability"></small>
+          <button id="speechDownload" hidden>Скачать модель</button>
+          <progress id="speechProgress" hidden max="100" aria-label="Загрузка модели"></progress>
+          <small id="downloadInfo" role="status"></small>
+          <small id="speechPause" hidden>Смена модели прервёт звук на несколько секунд. Колонки нужно будет включить заново.</small>
         </div>
         <div id="outputPanel">
           <div class="tip">

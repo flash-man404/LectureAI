@@ -93,7 +93,9 @@ def wav_data(args):
             for t, word in zip(p.stderr.decode().splitlines(), TARGETS, strict=True)
         ]
     wav = Path(args.wav).read_bytes()
-    labels = json.loads(Path(args.labels).read_text(encoding="utf-8")) if args.labels else []
+    labels = (
+        json.loads(Path(args.labels).read_text(encoding="utf-8")) if args.labels else []
+    )
     return wav, labels
 
 
@@ -115,10 +117,25 @@ def memory():
     return [round(x / 2**20) for x in groups]
 
 
-def measure(browser, data, marks, duration, ai):
+def measure(browser, data, marks, duration, ai, speech):
     page = browser.new_page(viewport={"width": 1920, "height": 1080})
     page.add_init_script("(" + INJECT + ")()")
+    reviewed = 0
+
+    def on_packet(data):
+        nonlocal reviewed
+        if isinstance(data, str):
+            for f in json.loads(data).get("fragments", []):
+                if f.get("source") == "qwen":
+                    reviewed += 1
+
+    page.on("websocket", lambda socket: socket.on("framereceived", on_packet))
     page.goto(URL)
+    if speech:
+        page.click("#speechSetup")
+        page.select_option("#speechModel", speech)
+        expect(page.locator("#applySound")).to_be_enabled()
+        page.click("#applySound")
     page.click("#start")
     expect(page.locator("#badge")).to_have_text("В эфире", timeout=35000)
     if not ai:
@@ -134,16 +151,18 @@ def measure(browser, data, marks, duration, ai):
 
     page.on("response", on_response)
     page.evaluate(PLAY, [base64.b64encode(data).decode(), duration])
-    end = time.monotonic() + duration + 2
+    end = time.monotonic() + duration + (6 if speech == "qwen" else 2)
     rss = []
     while time.monotonic() < end:
         page.wait_for_timeout(500)
         rss.append(memory())
     # Give a summary already in flight a chance to finish.
     if ai and "Обновление" in page.inner_text("#noteState"):
-        expect(page.locator("#noteState")).not_to_contain_text("Обновление", timeout=30000)
+        expect(page.locator("#noteState")).not_to_contain_text(
+            "Обновление", timeout=30000
+        )
     changes, gaps, finals, words, updated = page.evaluate("""() => [changes,gaps,finals,
-      [...document.querySelectorAll('#lines p:not(.partial,.gap,.hint)')].map(e=>e.textContent),
+      [...document.querySelectorAll('#lines p:not(.partial,.reviewing,.gap,.hint)')].map(e=>e.textContent),
       document.getElementById('asof').textContent]""")
     page.click("#end")
     page.click("#confirm")
@@ -167,6 +186,8 @@ def measure(browser, data, marks, duration, ai):
         json.dumps(
             dict(
                 ai=ai,
+                speech=speech or "default",
+                qwen_accepted=reviewed,
                 seconds=round(duration, 2),
                 marked=len(marks),
                 seen=len(delays),
@@ -174,7 +195,9 @@ def measure(browser, data, marks, duration, ai):
                 p95_seen=round(sorted(delays)[math.ceil(len(delays) * 0.95) - 1], 3)
                 if delays
                 else None,
-                missing_targets=misses if len(marks) == len(words) and finals <= 240 else None,
+                missing_targets=misses
+                if len(marks) == len(words) and finals <= 240
+                else None,
                 finals=finals,
                 gaps=gaps,
                 warm_http=warm,
@@ -198,6 +221,7 @@ def main():
     parser.add_argument("--labels")
     parser.add_argument("--minutes", type=float)
     parser.add_argument("--mode", choices=["both", "on", "off"], default="both")
+    parser.add_argument("--speech", choices=["small", "large", "stream", "qwen"])
     parser.add_argument("--channel", choices=["chrome", "msedge"])
     args = parser.parse_args()
     data, labels = wav_data(args)
@@ -212,10 +236,11 @@ def main():
     ]
     with sync_playwright() as pw:
         browser = pw.chromium.launch(
-            channel=args.channel, executable_path=None if args.channel else shutil.which("chromium")
+            channel=args.channel,
+            executable_path=None if args.channel else shutil.which("chromium"),
         )
         for mode in [False, True] if args.mode == "both" else [args.mode == "on"]:
-            measure(browser, data, marks, duration, mode)
+            measure(browser, data, marks, duration, mode, args.speech)
         browser.close()
 
 

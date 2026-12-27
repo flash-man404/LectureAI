@@ -7,7 +7,9 @@ export const errors = {
   input: "Не поступает звук с микрофона. Проверьте устройство.",
   link: "Связь с сервером прервана.",
   model: "Не найден файл модели Vosk. Проверьте каталог models и выбор модели.",
-  library: "Не удалось подключить библиотеку Vosk. Распакуйте полную сборку заново.",
+  stream_model:
+    "Не найдены файлы Vosk 0.56. Выберите лёгкую модель или установите потоковую в разделе «Распознавание речи».",
+  library: "Не удалось подключить библиотеку распознавания. Распакуйте полную сборку заново.",
   model_load: "Vosk не смог открыть русскую модель. Проверьте целостность файлов в папке models.",
   startup_timeout: "Истекло время запуска Vosk. Закройте лишние программы и нажмите «Переподключить».",
   startup: "Процесс распознавания завершился до сигнала готовности. Перезапустите start.cmd.",
@@ -88,6 +90,7 @@ export class Capture {
   }
   link(sid, next, terms) {
     this.ready = false;
+    this.refiner = null;
     this.seq = this.ack = 0;
     this.opened = performance.now();
     const socket = (this.socket = new WebSocket("ws://" + location.host + "/audio"));
@@ -109,6 +112,10 @@ export class Capture {
         this.cb.ready();
       } else if (message.type === "ack" && message.seq > this.ack) {
         this.ack = message.seq;
+        if (message.refiner !== this.refiner) {
+          this.refiner = message.refiner;
+          this.cb.refiner?.(message.refiner);
+        }
         this.lastAck = performance.now();
         for (const item of message.fragments) {
           if (item.text) this.lastWord = this.lastAck;
@@ -193,7 +200,11 @@ export class Capture {
     else this.mutedAt = null;
     if (now - this.lastInput > 3000 || (this.mutedAt && now - this.mutedAt > 3000)) return this.fail("input");
     if (!this.ready) {
-      if (this.socket && now - this.opened > (this.config.speech === "large" ? 93000 : 28000))
+      if (
+        this.socket &&
+        now - this.opened >
+          (this.config.speech === "large" ? 93000 : this.config.speech === "small" ? 28000 : 63000)
+      )
         this.fail("link");
       return;
     }

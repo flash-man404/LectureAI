@@ -28,9 +28,8 @@ def open_browser():
             check()
         except (SystemExit, Exception) as exc:
             print(f"Проверка Vosk завершилась с ошибкой. {exc}", flush=True)
-            print("Сохраните снимок этого окна. Остановить сервер — Ctrl+C.", flush=True)
-            return
-    webbrowser.open("http://127.0.0.1:8765/?v=1.1.0")
+            print("В разделе «Распознавание речи» выберите другую модель.", flush=True)
+    webbrowser.open("http://127.0.0.1:8765/?v=1.2.0")
 
 
 if __name__ == "__main__":

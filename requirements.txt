@@ -22,5 +22,7 @@ typing_extensions==4.16.0
 urllib3==2.8.1
 uvicorn==0.34.3
 vosk==0.3.45
+sherpa-onnx==2.0.4
+sherpa-onnx-core==2.0.4
 websockets==15.0.1
 colorama==0.4.6; sys_platform == "win32"

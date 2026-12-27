@@ -1,4 +1,4 @@
-﻿Лекция ИИ 1.1.0 • переносимая версия для Windows x64
+﻿Лекция ИИ 1.2.0 • переносимая версия для Windows x64
 
 Python 3.12.10, официальная встраиваемая сборка PSF.
 https://www.python.org/ftp/python/3.12.10/python-3.12.10-embed-amd64.zip
@@ -8,6 +8,22 @@ https://www.python.org/ftp/python/3.12.10/python-3.12.10-embed-amd64.zip
 Vosk 0.3.45 и неизменённая модель vosk-model-small-ru-0.22, Apache 2.0.
 https://alphacephei.com/vosk/models
 Модель занимает 91 289 240 байт. Текст лицензии в models/Apache-2.0.txt.
+
+Vosk Streaming RU 0.56, Zipformer2, INT8. Alpha Cephei, Apache 2.0.
+https://huggingface.co/alphacep/vosk-model-streaming-ru
+Используются три модели am-onnx/*.int8.onnx и lang/tokens.txt.
+
+Qwen3-ASR 0.6B, исходная модель Qwen Team, Apache 2.0.
+https://github.com/QwenLM/Qwen3-ASR
+Экспорт в ONNX с квантованием INT8 от команды sherpa-onnx.
+https://huggingface.co/csukuangfj2/sherpa-onnx-qwen3-asr-0.6B-int8-2026-03-25
+Включён в Offline. В Compact устанавливается через «Распознавание речи».
+Ревизии и контрольные суммы файлов указаны в app/asr_models.py.
+
+sherpa-onnx и sherpa-onnx-core 2.0.4, Apache 2.0.
+https://github.com/k2-fsa/sherpa-onnx
+ONNX Runtime 1.28.2, MIT. https://github.com/microsoft/onnxruntime
+Тексты лицензии и уведомлений находятся в python/packages/sherpa_onnx/lib.
 
 Ollama 0.40.26, MIT. Включены файлы из официального Windows ZIP
 для процессора x64, без необязательных графических модулей.

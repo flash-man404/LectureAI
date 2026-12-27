@@ -2,7 +2,7 @@ import { sound } from "./sound.js";
 import { brain } from "./brain.js";
 import { classroom } from "./classroom.js";
 import { appearance } from "./appearance.js";
-import { Capture, errors } from "./audio.js?v=1.1.0";
+import { Capture, errors } from "./audio.js?v=1.2.0";
 import { Transcript, stamp } from "./transcript.js";
 import { Demo } from "./demo.js";
 import { Notes } from "./notes.js";
@@ -38,7 +38,7 @@ const room = classroom(
 );
 for (const button of document.querySelectorAll("[data-close]"))
   button.onclick = () => button.closest("dialog").close();
-function applyDevice(id, changed) {
+function applyDevice(id = session ? pinned : selected, changed) {
   if (!changed && id === (session ? pinned : selected)) return;
   const wasTesting = testing;
   stopCheck();
@@ -89,7 +89,20 @@ function notice(msg = "", retry = false) {
   $("notice").firstElementChild.textContent = msg;
   $("retry").hidden = $("switch").hidden = !retry;
 }
+function refinement(state) {
+  const label = $("refineStatus");
+  const hint = {
+    loading: "Qwen загружается",
+    ready: "Qwen3-ASR",
+    checking: "Qwen уточняет…",
+    slow: "Только Vosk · высокая нагрузка",
+    off: "Только Vosk · Qwen недоступна",
+  }[state];
+  label.hidden = !hint;
+  label.textContent = hint || "";
+}
 function disconnect() {
+  refinement();
   clearTimeout(retryTimer);
   capture?.close();
   capture = null;
@@ -111,6 +124,7 @@ function checkSpeech() {
   if (testing) return stopCheck();
   warn();
   checkUI(true);
+  let latest = 0;
   const c = (capture = new Capture({
     config: audio.config,
     active: audio.active,
@@ -125,7 +139,10 @@ function checkSpeech() {
       $("sample").textContent = "Произнесите несколько слов…";
     },
     fragment: (f) => {
-      if (f.text) $("sample").textContent = f.text;
+      if (f.text && f.id >= latest) {
+        latest = f.id;
+        $("sample").textContent = f.text;
+      }
     },
     overload: () => warn("Обработка задерживается."),
     signal: (t) => {
@@ -228,12 +245,14 @@ function connect() {
       badge();
     },
     fragment,
+    refiner: refinement,
     signal: (t) => {
       $("signal").textContent = t;
     },
     overload: () => s.notes.overload(elapsed()),
     error: (key) => {
       if (s !== session || s.paused) return;
+      refinement();
       s.ready = false;
       $("signal").textContent = "";
       badge();
@@ -480,9 +499,9 @@ devices();
 fetch("/api/status")
   .then((r) => r.json())
   .then((data) => {
-    if (data.large) audio.largeReady();
-    if (data.version !== "1.1.0") {
+    audio.configure(data);
+    if (data.version !== "1.2.0") {
       warn("Запущена другая версия сервера. Закройте её и запустите start.cmd в обновлённой папке.");
-    } else if (!data.speech && !session) warn(errors.model);
+    } else if (!data.speech && !data.stream && !data.large && !session) warn(errors.model);
   })
   .catch(() => warn(errors.link));

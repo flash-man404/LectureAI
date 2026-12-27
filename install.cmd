@@ -12,7 +12,7 @@ if errorlevel 1 (
 if not exist ".venv\Scripts\python.exe" py -3.12 -m venv .venv
 if errorlevel 1 goto failed
 set "PIP_DISABLE_PIP_VERSION_CHECK=1"
-if exist "wheels\vosk-0.3.45-py3-none-win_amd64.whl" (
+if exist "wheels\sherpa_onnx_core-2.0.4-py3-none-win_amd64.whl" (
   .venv\Scripts\python.exe -m pip install --no-index --find-links=wheels -r requirements.txt
 ) else (
   .venv\Scripts\python.exe -m pip install -r requirements.txt

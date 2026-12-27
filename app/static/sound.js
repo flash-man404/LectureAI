@@ -5,19 +5,77 @@ export function sound(getCapture, refresh, applyDevice, isDemo) {
     clean = true,
     speech = "small",
     busy = false;
-  try {
-    if (localStorage.getItem("lectureAI.speech") === "large" && !$("speechModel").options[1].disabled)
-      speech = "large";
-  } catch {}
-  function largeReady() {
-    $("speechDownload").hidden = $("downloadInfo").hidden = true;
-    const large = $("speechModel").options[1];
-    large.disabled = false;
-    large.textContent = "Vosk · Русский 0.42, больше памяти";
+  const model = $("speechModel"),
+    install = $("speechDownload"),
+    info = $("downloadInfo");
+  const descriptions = {
+    stream: "Потоковые субтитры на русском языке. Подходит для большинства лекций и работает без интернета.",
+    qwen: "Vosk сразу выводит субтитры. Qwen3-ASR уточняет короткие фразы после паузы. При высокой нагрузке остаётся текст Vosk. Требует больше памяти и энергии.",
+    small:
+      "Для слабых ПК и экономии заряда. Слова с низкой уверенностью можно подчеркнуть в настройках текста.",
+    large:
+      "Классическая русская модель для ПК с большим запасом памяти. Дольше запускается. Для установки нужно 7,5 ГБ свободного места.",
+  };
+  const names = {
+    stream: "Vosk 0.56 · Потоковая",
+    qwen: "Vosk 0.56 + Qwen3-ASR 0.6B",
+    small: "Vosk 0.22 · Лёгкая",
+    large: "Vosk 0.42 · Большая",
+  };
+  let available = { small: true },
+    tabName,
+    download = null;
+  function configure(data) {
+    available = {
+      small: data.speech,
+      large: data.large,
+      stream: data.stream,
+      qwen: data.qwen && data.stream,
+    };
+    let saved;
     try {
-      if (localStorage.getItem("lectureAI.speech") === "large" && !getCapture()) speech = "large";
+      saved = localStorage.getItem("lectureAI.speech");
     } catch {}
+    if (!getCapture() && !document.body.classList.contains("live")) {
+      speech =
+        Object.hasOwn(available, saved) && available[saved]
+          ? saved
+          : available.stream
+            ? "stream"
+            : available.small
+              ? "small"
+              : available.large
+                ? "large"
+                : "stream";
+    }
+    $("speechLabel").textContent = names[speech];
+    if (dlg.open && !download) renderModel();
   }
+  function renderModel() {
+    const key = model.value,
+      ready = available[key];
+    const live = !!getCapture() || document.body.classList.contains("live");
+    const size =
+      key === "qwen" ? (available.stream ? "987 МБ" : "1,06 ГБ") : key === "large" ? "1,94 ГБ" : "72 МБ";
+    $("speechHint").textContent = descriptions[key];
+    $("speechAvailability").textContent = ready
+      ? "На этом ПК · Работает без интернета"
+      : key === "small"
+        ? "Файлы отсутствуют. Распакуйте сборку заново."
+        : live
+          ? "Для загрузки модели остановите проверку речи или завершите лекцию."
+          : key === "large"
+            ? "Модель с сайта Vosk. Интернет нужен только для установки."
+            : "Файлы с Hugging Face. Интернет нужен только для установки.";
+    $("speechPause").hidden = !live || key === speech || !ready;
+    $("applySound").disabled = !!download || (tabName === "Speech" && !ready);
+    install.hidden = ready || live || key === "small";
+    if (!download) install.textContent = "Скачать · " + size;
+  }
+  model.onchange = () => {
+    info.textContent = "";
+    renderModel();
+  };
   const signal = (txt) => {
     $("soundMessage").textContent = txt;
   };
@@ -67,25 +125,30 @@ export function sound(getCapture, refresh, applyDevice, isDemo) {
     $("speakerToggle").disabled = !available || busy;
     $("micHint").hidden = available;
   }
-  let download = null;
-  $("speechDownload").onclick = async () => {
+  install.onclick = async () => {
     if (download) {
       download.abort();
       return;
     }
-    const abort = (download = new AbortController());
-    const label = $("downloadInfo"),
-      btn = $("speechDownload");
-    const lock = [$("start"), $("test"), $("demo"), $("applySound"), $("sOutput")];
+    const abort = (download = new AbortController()),
+      key = model.value;
+    const lock = [$("start"), $("test"), $("demo"), $("applySound"), $("sOutput"), $("sInput"), model];
+    const progress = $("speechProgress");
     try {
       lock.forEach((b) => (b.disabled = true));
-      label.textContent = "Подключаемся к сайту Vosk…";
-      btn.textContent = "Отменить загрузку";
-      const r = await fetch("/api/install-speech", {
+      progress.hidden = false;
+      progress.removeAttribute("value");
+      info.textContent = "Подключаемся…";
+      install.textContent = "Отменить загрузку";
+      const r = await fetch("/api/install-speech?model=" + key, {
         method: "POST",
         headers: { "X-Download": "confirm" },
         signal: abort.signal,
       });
+      if (r.status === 409) {
+        info.textContent = "Дождитесь окончания другой загрузки или остановите распознавание.";
+        return;
+      }
       if (!r.ok) throw Error();
       const reader = r.body.pipeThrough(new TextDecoderStream()).getReader();
       let buf = "";
@@ -96,59 +159,76 @@ export function sound(getCapture, refresh, applyDevice, isDemo) {
         buf = rows.pop();
         for (const row of rows) {
           if (row === "space") {
-            label.textContent = "Недостаточно места. Освободите 7,5 ГБ.";
+            info.textContent =
+              "Недостаточно места. Освободите " +
+              (key === "large" ? "7,5 ГБ." : key === "stream" ? "120 МБ." : "1,2 ГБ.");
             return;
           }
-          if (row === "exists") {
-            label.textContent = "Каталог модели уже есть. Проверьте установку.";
+          if (row === "exists" || row === "invalid") {
+            info.textContent =
+              row === "exists"
+                ? "В папке models есть неполная модель. Переместите её в другую папку и повторите загрузку."
+                : "Файлы не прошли проверку. Повторите загрузку.";
             return;
           }
           if (row === "done") {
-            btn.hidden = true;
-            const option = $("speechModel").options[1];
-            option.disabled = false;
-            option.textContent = "Vosk · Русский 0.42, больше памяти";
-            label.textContent = "Модель готова. Выберите её в списке выше.";
+            available[key] = true;
+            if (key === "qwen") available.stream = true;
+            info.textContent = "Готово. Нажмите «Применить».";
             return;
           }
-          if (row === "unpack") label.textContent = "Проверка пройдена. Распаковываем…";
-          if (/^\d+$/.test(row)) label.textContent = "Загружаем Vosk · " + row + "%";
+          if (row === "unpack") info.textContent = "Проверка пройдена. Распаковываем…";
+          if (/^\d+$/.test(row)) {
+            progress.value = Number(row);
+            info.textContent = "Загружаем модель · " + row + "%";
+          }
         }
       }
       throw Error();
     } catch {
-      label.textContent = abort.signal.aborted
+      info.textContent = abort.signal.aborted
         ? "Загрузка отменена."
         : "Не удалось установить модель. Проверьте интернет и место на диске.";
     } finally {
       download = null;
-      btn.textContent = "Скачать Vosk 0.42 · 1,94 ГБ";
+      progress.hidden = true;
       lock.forEach((b) => (b.disabled = false));
+      renderModel();
     }
   };
-  function tab(input) {
-    $("inputPanel").hidden = $("applySound").hidden = !input;
-    $("outputPanel").hidden = $("doneSound").hidden = input;
-    $("sInput").setAttribute("aria-pressed", input);
-    $("sOutput").setAttribute("aria-pressed", !input);
-    $("applySound").previousElementSibling.hidden = !input;
+  function tab(name) {
+    tabName = name;
+    for (const key of ["Input", "Output", "Speech"]) {
+      $(key.toLowerCase() + "Panel").hidden = key !== name;
+      $("s" + key).setAttribute("aria-pressed", key === name);
+    }
+    $("applySound").hidden = $("applySound").previousElementSibling.hidden = name === "Output";
+    $("doneSound").hidden = name !== "Output";
+    $("applySound").textContent = name === "Input" ? "Применить вход" : "Применить";
+    renderModel();
     dlg.querySelector(".prefs-body").scrollTop = 0;
   }
-  $("sInput").onclick = () => tab(true);
-  $("sOutput").onclick = () => tab(false);
+  $("sInput").onclick = () => tab("Input");
+  $("sOutput").onclick = () => tab("Output");
+  $("sSpeech").onclick = () => tab("Speech");
   async function open(event) {
-    $("speechDownload").hidden = $("downloadInfo").hidden =
-      !!getCapture() || document.body.classList.contains("live") || !$("speechModel").options[1].disabled;
-    tab(event?.target === $("switch"));
-    if (isDemo()) return;
+    if (isDemo() || download) return;
     signal("");
+    info.textContent = "";
     active();
     $("clean").checked = clean;
-    $("speechModel").value = speech;
+    model.value = speech;
+    tab(
+      event?.currentTarget === $("speechSetup")
+        ? "Speech"
+        : event?.target === $("switch")
+          ? "Input"
+          : "Output",
+    );
     dlg.showModal();
     await Promise.all([updateOutputs(), refresh()]);
   }
-  $("soundSetup").onclick = $("liveSound").onclick = open;
+  $("speechSetup").onclick = $("soundSetup").onclick = $("liveSound").onclick = open;
   $("volume").oninput = () => {
     $("volValue").textContent = level.value + "%";
     getCapture()?.setVolume(+level.value);
@@ -194,14 +274,22 @@ export function sound(getCapture, refresh, applyDevice, isDemo) {
   };
   $("killSound").onclick = mute;
   $("applySound").onclick = () => {
-    const changed = $("clean").checked !== clean || $("speechModel").value !== speech;
-    clean = $("clean").checked;
-    speech = $("speechModel").value;
-    try {
-      localStorage.setItem("lectureAI.speech", speech);
-    } catch {}
-    dlg.close();
-    applyDevice($("replacement").value, changed);
+    if (tabName === "Speech") {
+      if (!available[model.value]) return;
+      const changed = model.value !== speech;
+      speech = model.value;
+      $("speechLabel").textContent = names[speech];
+      try {
+        localStorage.setItem("lectureAI.speech", speech);
+      } catch {}
+      dlg.close();
+      if (changed) applyDevice(undefined, true);
+    } else {
+      const changed = $("clean").checked !== clean;
+      clean = $("clean").checked;
+      dlg.close();
+      applyDevice($("replacement").value, changed);
+    }
   };
   dlg.onclose = () => {
     download?.abort();
@@ -227,7 +315,7 @@ export function sound(getCapture, refresh, applyDevice, isDemo) {
     true,
   );
   return {
-    largeReady,
+    configure,
     config: () => ({ gain, clean, speech }),
     playing,
     active: () => {
