@@ -19,6 +19,8 @@ def build(win=None, archive=None):
         "run.py",
         ".gitignore",
         "README.md",
+        "README.en.md",
+        "LICENSE",
         "PROTOCOL.md",
         ".gitattributes",
         "LectureAI-1.1-Demo.html",
